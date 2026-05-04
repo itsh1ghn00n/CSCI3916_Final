@@ -190,6 +190,12 @@ router.post('/checkout', async (req, res) => {
     items.forEach(item => {
       total += item.product_id.price * item.quantity;
     });
+    
+    for (let item of items) {
+      if (item.product_id.stock_quantity < item.quantity) {
+        return res.status(400).json({ message: "Insufficient stock" });
+      }
+    }
 
     const order = new Order({
       order_id: `ORD-${Date.now()}`,
@@ -200,13 +206,21 @@ router.post('/checkout', async (req, res) => {
 
     await order.save();
 
-    // Save order items
     for (let item of items) {
+      const product = item.product_id;
+
+      if (product.stock_quantity < item.quantity) {
+        return res.status(400).json({ message: `Not enough stock for ${product.name}` });
+      }
+
+      product.stock_quantity -= item.quantity;
+      await product.save();
+
       const orderItem = new OrderItem({
         order_id: order._id,
-        product_id: item.product_id._id,
+        product_id: product._id,
         quantity: item.quantity,
-        price_at_purchase: item.product_id.price,
+        price_at_purchase: product.price,
         order_item_id: new mongoose.Types.ObjectId().toString()
       });
 
